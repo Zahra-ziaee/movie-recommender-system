@@ -207,7 +207,7 @@ def main():
     if st.button(
         "Generate recommendations",
         type="primary",
-        use_container_width=True,
+        width='stretch',
         disabled=(len(unseen_items) == 0),
     ):
         with st.spinner("Scoring candidate movies..."):
@@ -270,7 +270,7 @@ def main():
                 ["model", "warm_rmse", "warm_mae", "warm_interactions", "warm_users"]
                 if column in results.columns
             ]
-            st.dataframe(results[columns].round(4), hide_index=True, use_container_width=True)
+            st.dataframe(results[columns].round(4), hide_index=True, width='stretch')
         else:
             st.info("Saved offline validation metrics are not available in this checkout.")
         st.caption(
