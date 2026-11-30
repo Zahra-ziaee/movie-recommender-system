@@ -24,7 +24,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from src.config import DATASET_CONFIGS
 from src.data_loader import load_thesis_data
 from src.recommender import CompleteThesisRecommender
-
+from src.movie_data_bootstrap import ensure_movielens_100k
 
 MOVIE_METADATA_PATH = PROJECT_ROOT / "data" / "raw" / "ml-100k" / "u.item"
 WARM_RATING_RESULTS_PATH = (
@@ -41,6 +41,7 @@ GENRES = [
 @st.cache_resource(show_spinner="Training the MovieLens-100K recommender (first run only)...")
 def train_model():
     """Train the existing recommender once per Streamlit server session."""
+    ensure_movielens_100k()
     config = DATASET_CONFIGS["100K"].copy()
     train_df, _test_df, dataset_info = load_thesis_data(config)
     recommender = CompleteThesisRecommender(config)
@@ -137,7 +138,7 @@ def main():
 
     try:
         model, dataset_info = train_model()
-    except (FileNotFoundError, ValueError) as exc:
+    except (FileNotFoundError, ValueError, RuntimeError) as exc:
         st.error(f"Unable to load/train the demo model: {exc}")
         st.info(
             "Prepare the MovieLens-100K ratings at "
