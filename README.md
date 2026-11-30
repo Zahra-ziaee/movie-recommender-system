@@ -134,6 +134,82 @@ For **RMSE (Full CASM − Pearson)**, the difference was **−0.053175**, with 9
 
 **Interpretation:** In this validation sample, confidence weighting improves *warm rating prediction* relative to Pearson, but does **not** establish superior Top-10 ranking. Removing Expertise has a small observed rating-error advantage, not a demonstrated robust one. These tests are **exploratory**: Validation has been reused in model development, many variants were inspected, and the reported intervals are not multiplicity- or model-selection-adjusted. The Test results in sections 1–2 do **not** constitute an independent confirmation of these later selected CASM variants.
 
+## Quick start: MovieLens-100K demo (Windows)
+
+These instructions were verified using a fresh Git clone,
+a Python 3.12 virtual environment, and MovieLens-100K.
+
+### 1. Clone and install
+
+```cmd
+git clone https://github.com/Zahra-ziaee/movie-recommender-system.git
+cd movie-recommender-system
+py -3.12 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+### 2. Download MovieLens-100K
+
+Download `ml-100k.zip` from the official GroupLens website:
+
+https://grouplens.org/datasets/movielens/100k/
+
+Save the ZIP file in the repository root, then run:
+
+```cmd
+mkdir data\raw
+powershell -NoProfile -Command "Expand-Archive -LiteralPath 'ml-100k.zip' -DestinationPath 'data\raw' -Force"
+```
+
+Confirm that these files exist:
+
+- `data/raw/ml-100k/u.data` — rating interactions
+- `data/raw/ml-100k/u.item` — movie titles, genres, and IMDb links
+
+If command-line downloading fails due to an SSL certificate
+error, use your browser to download the dataset. Do not
+disable certificate verification.
+
+### 3. Prepare the ratings
+
+```cmd
+.venv\Scripts\python.exe -c "from src.prepare_datasets import prepare_movielens_100k; prepare_movielens_100k()"
+```
+
+Expected output file:
+
+`data/processed/ratings_100k.csv`
+
+The 100K preparation function does not require MovieLens-1M
+or MovieLens-10M. Avoid executing `src/prepare_datasets.py`
+directly if only the 100K dataset has been downloaded,
+because its main block processes all three datasets.
+
+### 4. Run automated tests
+
+```cmd
+.venv\Scripts\python.exe -m pip install pytest
+.venv\Scripts\python.exe -m pytest -q
+```
+
+Fresh-clone verification: 56 tests passed. One non-blocking
+AnyIO/Pytest deprecation warning was observed.
+
+### 5. Launch Streamlit
+
+```cmd
+.venv\Scripts\python.exe -m streamlit run app\streamlit_app.py
+```
+
+Select a training user and generate movie recommendations.
+
+The first launch trains the demo model locally. Providing
+`u.item` enables real movie titles, genres, and IMDb links.
+
+The interactive demo is a research prototype. Its predictions
+should not be confused with the separate offline evaluation
+metrics documented below.
+
 ## Reproduce
 
 Run from the **repository root**. Windows CMD examples use the project virtual environment explicitly:
