@@ -1,0 +1,49 @@
+{
+  "dataset": "MovieLens-100K",
+  "split_strategy": "global_temporal",
+  "train_size": 59999,
+  "validation_size": 20000,
+  "training_epochs": 15,
+  "rating_sample_size": 3000,
+  "candidate_mode": "full_catalog",
+  "ranking_sample_users_requested": 10000,
+  "ranking_evaluated_users": 113,
+  "k_neighbors": 25,
+  "min_common_items": 3,
+  "shrinkage_lambda": 8.0,
+  "confidence_alpha": 0.65,
+  "expertise_beta": 0.35,
+  "components": {
+    "pearson": [],
+    "support_only": [
+      "support"
+    ],
+    "jaccard_only": [
+      "jaccard"
+    ],
+    "expertise_only": [
+      "expertise"
+    ],
+    "no_support": [
+      "expertise",
+      "jaccard"
+    ],
+    "no_jaccard": [
+      "expertise",
+      "support"
+    ],
+    "no_expertise": [
+      "jaccard",
+      "support"
+    ],
+    "full_casm": [
+      "expertise",
+      "jaccard",
+      "support"
+    ]
+  },
+  "prediction_method": "mean_centered",
+  "neighbor_selection": "global_top_k",
+  "uses_test_for_selection": false,
+  "interpretation": "exploratory_validation"
+}

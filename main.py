@@ -21,13 +21,20 @@ def parse_args():
         help="Dataset version to use: 100K, 1M, or 10M.",
     )
 
+    parser.add_argument(
+        "--split-strategy", choices=["random", "global_temporal"], default=None,
+        help="Optional: hold out all ratings at or after a global time cutoff.",
+    )
     return parser.parse_args()
 
 
 def main():
     args = parse_args()
 
-    config = DATASET_CONFIGS[args.dataset]
+    # Copy to avoid mutating dataset defaults across invocations.
+    config = DATASET_CONFIGS[args.dataset].copy()
+    if args.split_strategy is not None:
+        config["split_strategy"] = args.split_strategy
     model_name = "Hybrid CASM-CF + Matrix Factorization"
 
     print("=" * 60)
@@ -69,9 +76,12 @@ def main():
         test_df,
         sample_users=config["ranking_sample_users"],
         candidate_sample_size=config["candidate_sample_size"],
+        candidate_mode=config["ranking_mode"],
     )
 
     print("\nRanking evaluation results:")
+    print("NOTE: sampled_candidates includes test positives by design; ")
+    print("      it is NOT directly comparable to full_catalog ranking metrics.")
     for key, value in ranking_results.items():
         print(f"{key}: {value}")
 

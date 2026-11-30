@@ -1,0 +1,2 @@
+comparison,evaluated_users,mean_ndcg_difference,ci_lower_95,ci_upper_95,casm_better_users,pearson_better_users,equal_users,zero_ndcg_both,bootstrap_rounds
+casm_cf_centered - pearson_cf,113,-0.015124320096888107,-0.03262066064648464,0.001138660075306397,12,21,80,77,2000

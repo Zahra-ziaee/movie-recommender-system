@@ -18,7 +18,11 @@ class CompleteThesisRecommender:
     - Matrix Factorization with SGD
     - Hybrid CF + MF prediction
     - Incremental cache invalidation
-    - Lightweight latent factor update
+    - Online rating statistics and baseline refresh
+    - MF online updates including new user/item IDs
+
+    Updates are approximate online SGD, NOT equivalent to full retraining
+    and NOT a complete implementation of the thesis ISSSU algorithm.
     """
 
     def __init__(self, config: Dict):
@@ -36,6 +40,13 @@ class CompleteThesisRecommender:
 
         self.user_biases = {}
         self.item_biases = {}
+        self._rating_sum = 0.0
+        self._rating_count = 0
+        self._user_sums = {}
+        self._user_counts = {}
+        self._item_sums = {}
+        self._item_counts = {}
+        self._is_fitted = False
 
         self.casm_engine = CASMSimilarityEngine(
             cache_size=config.get("cache_size", 200000)
@@ -50,36 +61,59 @@ class CompleteThesisRecommender:
         )
 
     def fit(self, train_df: pd.DataFrame):
-        self.global_mean = float(train_df["rating"].mean())
+        required = {"userId", "movieId", "rating"}
+        if not required.issubset(train_df.columns):
+            raise ValueError(f"Train data requires columns {sorted(required)}")
+        if train_df.empty:
+            raise ValueError("Train data must not be empty")
+        if train_df.duplicated(subset=["userId", "movieId"]).any():
+            raise ValueError("Duplicate user-item ratings are not supported")
+        if not np.isfinite(train_df["rating"].to_numpy(dtype=float)).all():
+            raise ValueError("Ratings must be finite")
+        if not train_df["rating"].between(0.5, 5.0).all():
+            raise ValueError("Ratings must be between 0.5 and 5.0")
+
+        # Refit is a fresh model: no interactions or CASM cache from prior fit.
+        self._is_fitted = False
+        self.user_ratings.clear()
+        self.item_ratings.clear()
+        self.casm_engine.similarity_cache.clear()
+        self._rating_sum = float(train_df["rating"].sum())
+        self._rating_count = len(train_df)
+        self.global_mean = self._rating_sum / self._rating_count
 
         for row in train_df[["userId", "movieId", "rating"]].itertuples(index=False):
-            user_id = int(row.userId)
-            item_id = int(row.movieId)
-            rating = float(row.rating)
-
+            user_id, item_id, rating = int(row.userId), int(row.movieId), float(row.rating)
             self.user_ratings[user_id][item_id] = rating
             self.item_ratings[item_id][user_id] = rating
 
         self._compute_biases(train_df)
-
         print("\nTraining Matrix Factorization model...")
         self.mf_model.fit(train_df)
         print("Matrix Factorization training finished.")
-
+        self._is_fitted = True
         return self
 
     def _compute_biases(self, train_df: pd.DataFrame) -> None:
-        user_means = train_df.groupby("userId")["rating"].mean()
-        item_means = train_df.groupby("movieId")["rating"].mean()
+        users = train_df.groupby("userId")["rating"].agg(["sum", "count"])
+        items = train_df.groupby("movieId")["rating"].agg(["sum", "count"])
+        self._user_sums = {int(u): float(row["sum"]) for u, row in users.iterrows()}
+        self._user_counts = {int(u): int(row["count"]) for u, row in users.iterrows()}
+        self._item_sums = {int(i): float(row["sum"]) for i, row in items.iterrows()}
+        self._item_counts = {int(i): int(row["count"]) for i, row in items.iterrows()}
+        self._refresh_biases()
 
+    def _refresh_biases(self) -> None:
+        # Public dicts remain numerically consistent with the new global mean.
+        # Complexity: O(number of users + items) per online interaction.
+        # Does NOT refit MF, recompute all similarities, or scan all ratings.
         self.user_biases = {
-            int(user_id): float(user_mean - self.global_mean)
-            for user_id, user_mean in user_means.items()
+            u: self._user_sums[u] / self._user_counts[u] - self.global_mean
+            for u in self._user_sums
         }
-
         self.item_biases = {
-            int(item_id): float(item_mean - self.global_mean)
-            for item_id, item_mean in item_means.items()
+            i: self._item_sums[i] / self._item_counts[i] - self.global_mean
+            for i in self._item_sums
         }
 
     def baseline_predict(self, user_id: int, item_id: int) -> float:
@@ -204,27 +238,46 @@ class CompleteThesisRecommender:
         return [item_id for item_id, _ in scored_items[:n_items]]
 
     def add_rating_incremental(self, user_id: int, item_id: int, rating: float) -> None:
-        """
-        Incremental update mechanism.
+        """Add or replace one rating and apply an approximate online MF update.
 
-        Updates:
-        - user-item interaction dictionary
-        - item-user interaction dictionary
-        - CASM similarity cache for the affected user
-        - MF latent factors for the affected user-item pair
-        """
-        user_id = int(user_id)
-        item_id = int(item_id)
-        rating = float(rating)
+        - An existing (user,item) rating is *replaced*, not counted twice.
+        - Baseline means/biases remain consistent with current interactions.
+        - CASM pairs involving the user are invalidated.
+        - MF supports previously unseen user and item IDs after this update.
 
+        Updating MF by a few SGD steps is NOT equivalent to full retraining,
+        especially when a previous rating is changed or a new ID appears.
+        """
+        if not self._is_fitted:
+            raise RuntimeError("Call fit() before an incremental update")
+        user_id, item_id, rating = int(user_id), int(item_id), float(rating)
+        if not np.isfinite(rating) or not 0.5 <= rating <= 5.0:
+            raise ValueError("Rating must be finite and within [0.5, 5.0]")
+
+        old = self.user_ratings[user_id].get(item_id) if user_id in self.user_ratings else None
+        if old == rating:
+            return  # Idempotent: repeating the same event is not new evidence.
+
+        is_new_interaction = old is None
+        delta = rating - old if old is not None else rating
+        self._rating_sum += delta
+        if is_new_interaction:
+            self._rating_count += 1
+        self.global_mean = self._rating_sum / self._rating_count
         self.user_ratings[user_id][item_id] = rating
         self.item_ratings[item_id][user_id] = rating
 
+        self._user_sums[user_id] = self._user_sums.get(user_id, 0.0) + delta
+        self._item_sums[item_id] = self._item_sums.get(item_id, 0.0) + delta
+        if is_new_interaction:
+            self._user_counts[user_id] = self._user_counts.get(user_id, 0) + 1
+            self._item_counts[item_id] = self._item_counts.get(item_id, 0) + 1
+        self._refresh_biases()
         self.casm_engine.invalidate_user_cache(user_id)
 
+        # Keep the model intercept aligned with the updated running mean.
+        # The learned MF factors and biases are then adapted locally via SGD.
+        self.mf_model.global_mean = self.global_mean
         self.mf_model.update_single_interaction(
-            user_id=user_id,
-            item_id=item_id,
-            rating=rating,
-            n_steps=3,
+            user_id=user_id, item_id=item_id, rating=rating, n_steps=3
         )
