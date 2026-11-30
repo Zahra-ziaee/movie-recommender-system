@@ -39,9 +39,12 @@ class MatrixFactorizationSGD:
         self.item_biases = None
 
         self.training_history = []
+        self._rng = np.random.default_rng(random_state)
 
     def fit(self, train_df: pd.DataFrame):
         train_df = train_df.copy()
+        self.training_history = []
+        self._rng = np.random.default_rng(self.random_state)
 
         unique_users = train_df["userId"].astype(int).unique()
         unique_items = train_df["movieId"].astype(int).unique()
@@ -61,7 +64,7 @@ class MatrixFactorizationSGD:
 
         self.global_mean = float(train_df["rating"].mean())
 
-        rng = np.random.default_rng(self.random_state)
+        rng = self._rng
 
         self.user_factors = rng.normal(
             loc=0.0,
@@ -157,6 +160,21 @@ class MatrixFactorizationSGD:
 
         return self._predict_by_index(user_index, item_index)
 
+    def _ensure_user_item(self, user_id: int, item_id: int) -> None:
+        """Allocate deterministic fresh vectors/biases for new user/item IDs."""
+        if self.user_factors is None or self.item_factors is None:
+            raise RuntimeError("Call fit() before an incremental update")
+        if user_id not in self.user_to_index:
+            self.user_to_index[user_id] = len(self.user_to_index)
+            new_vector = self._rng.normal(0.0, 0.1, size=(1, self.n_factors))
+            self.user_factors = np.concatenate([self.user_factors, new_vector], axis=0)
+            self.user_biases = np.append(self.user_biases, 0.0)
+        if item_id not in self.item_to_index:
+            self.item_to_index[item_id] = len(self.item_to_index)
+            new_vector = self._rng.normal(0.0, 0.1, size=(1, self.n_factors))
+            self.item_factors = np.concatenate([self.item_factors, new_vector], axis=0)
+            self.item_biases = np.append(self.item_biases, 0.0)
+
     def update_single_interaction(
         self,
         user_id: int,
@@ -164,41 +182,35 @@ class MatrixFactorizationSGD:
         rating: float,
         n_steps: int = 3,
     ) -> None:
+        """Approximate online SGD for an existing or new user/item pair.
+
+        A newly created latent vector starts near zero (seeded), then adapts
+        with this observation. A single observation cannot solve cold start.
+        Re-rating an existing pair does not exactly undo earlier SGD steps.
         """
-        Incrementally update latent factors for an existing user-item interaction.
-
-        This is a lightweight online update. New users/items are ignored in this
-        simple portfolio version and can be handled in future extensions.
-        """
-        user_id = int(user_id)
-        item_id = int(item_id)
-        rating = float(rating)
-
-        if user_id not in self.user_to_index or item_id not in self.item_to_index:
-            return
-
+        user_id, item_id, rating = int(user_id), int(item_id), float(rating)
+        if n_steps < 1:
+            raise ValueError("n_steps must be >= 1")
+        if not np.isfinite(rating) or not 0.5 <= rating <= 5.0:
+            raise ValueError("Rating must be finite and within [0.5, 5.0]")
+        self._ensure_user_item(user_id, item_id)
         user_index = self.user_to_index[user_id]
         item_index = self.item_to_index[item_id]
 
         for _ in range(n_steps):
             prediction = self._predict_by_index(user_index, item_index)
             error = rating - prediction
-
             user_vector = self.user_factors[user_index].copy()
             item_vector = self.item_factors[item_index].copy()
-
             self.user_biases[user_index] += self.learning_rate * (
                 error - self.reg_lambda * self.user_biases[user_index]
             )
-
             self.item_biases[item_index] += self.learning_rate * (
                 error - self.reg_lambda * self.item_biases[item_index]
             )
-
             self.user_factors[user_index] += self.learning_rate * (
                 error * item_vector - self.reg_lambda * user_vector
             )
-
             self.item_factors[item_index] += self.learning_rate * (
                 error * user_vector - self.reg_lambda * item_vector
             )

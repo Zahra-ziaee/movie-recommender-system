@@ -1,0 +1,40 @@
+{
+  "dataset": "100K",
+  "dataset_info": {
+    "total_ratings": 100000,
+    "total_users": 943,
+    "total_items": 1682,
+    "density": 0.06304669364224531,
+    "sparsity": 0.9369533063577546,
+    "split_strategy": "global_temporal",
+    "split_train_rows_before_sampling": 79999,
+    "split_test_rows_before_sampling": 20001,
+    "train_max_timestamp": 889237247,
+    "test_min_timestamp": 889237269,
+    "train_rows_used": 79999,
+    "test_rows_used": 20001
+  },
+  "split_strategy": "global_temporal",
+  "mf_epochs": 15,
+  "models": [
+    "baseline",
+    "casm_cf",
+    "mf",
+    "hybrid"
+  ],
+  "ranking_mode": "full_catalog",
+  "ranking_users_requested": 10,
+  "rating_sample_size_requested": 1000,
+  "rating_sampling_seed": 42,
+  "ranking_user_sampling_seed": 42,
+  "ranking_sampled_negative_seed_per_user": "42 + userId",
+  "relevance_threshold": 4.0,
+  "inference_only_ablation": true,
+  "notes": [
+    "Four component views of ONE trained model, not four separately tuned models.",
+    "CASM-CF uses the baseline as fallback when no neighbor rated the item.",
+    "All variants use the same test rows, selected users and candidates.",
+    "Cold-start segments may contain very few examples; inspect counts.",
+    "Full-catalog and sampled-candidate NDCG are not directly comparable."
+  ]
+}
