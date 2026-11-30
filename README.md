@@ -1,5 +1,17 @@
 # Movie Recommender System
 
+[**Live Demo**](https://zahra-movie-recommender.onrender.com/) |
+[**Quick Start**](#quick-start-movielens-100k-demo-windows) |
+[**Research Results**](#experimental-results) |
+[**Ablation Study**](README_ABLATION.md)
+
+**Try the live demo:** Select a training user and generate
+personalized movie recommendations with predicted ratings,
+movie titles, genres, and IMDb links.
+
+The demo runs on Render's free tier, so the first visit
+after inactivity may take longer to load.
+
 **Thesis-inspired recommender systems portfolio project** | Python · Collaborative Filtering · Matrix Factorization · Offline Evaluation · Streamlit
 
 This repository explores a **Confidence-Aware Similarity Measure (CASM)** for user-based collaborative filtering, SGD-based matrix factorization (MF), hybrid rating prediction, and online incremental updates. The work is based on an MSc thesis about incremental collaborative filtering.
@@ -12,7 +24,7 @@ The emphasis is on **reproducible comparisons and honest evaluation**, rather th
 - **CASM experiments:** controlled comparisons with Pearson, eight similarity-factor ablations, and paired bootstrap analyses.
 - **Offline protocols:** random or global-temporal interaction splits; full training-catalog or sampled-candidate ranking (results from these protocols are **not interchangeable**).
 - **Incremental behavior:** rating/statistics updates, affected similarity-cache invalidation, and online SGD for latent factors; **not** a complete implementation of the thesis ISSSU algorithm.
-- **Testing:** **56 passing automated tests** in the latest local run; one non-blocking deprecation warning from the `anyio` pytest plugin.
+- **Testing:** **58 passing automated tests** in the latest local run; one non-blocking deprecation warning from the `anyio` pytest plugin.
 - **Demo:** Streamlit interface for user-ID-based movie recommendations.
 
 ## Research questions
